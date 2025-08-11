@@ -1,0 +1,150 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               Int      @id @default(autoincrement())
+  firstName        String
+  lastName         String
+  email            String   @unique
+  phoneNumber      String
+  password         String
+  address          String
+  registrationDate DateTime @default(now()) @db.Timestamp(0)
+  role             Role     @default(ADOPTER)
+
+  cats               Cat[]
+  applicationRecords ApplicationRecord[]
+  adoptByUser        AdoptByUser[]
+}
+
+enum Role {
+  ADOPTER
+  SHELTER
+  ADMIN
+}
+
+model Cat {
+  id          Int       @id @default(autoincrement())
+  name        String
+  age         String
+  gender      CatGender
+  temperament String
+  description String
+  photoURL    String
+  status      CatStatus @default(AVAILABLE)
+
+  user               User?               @relation(fields: [userId], references: [id])
+  userId             Int?
+  breed              Breed?              @relation(fields: [breedId], references: [id])
+  breedId            Int?
+  medicalRecords     MedicalRecord[]
+  applicationRecords ApplicationRecord[]
+  adoptByUser        AdoptByUser?
+}
+
+enum CatStatus {
+  AVAILABLE
+  PENDING
+  ADOPTED
+}
+
+enum CatGender {
+  MALE
+  FEMALE
+}
+
+model Breed {
+  id          Int     @id @default(autoincrement())
+  breedName   String
+  description String?
+  cats        Cat[]
+}
+
+model MedicalRecord {
+  id      Int      @id @default(autoincrement())
+  date    DateTime
+  type    String
+  details String?
+
+  cat   Cat? @relation(fields: [catId], references: [id])
+  catId Int?
+}
+
+model ApplicationRecord {
+  id              Int               @id @default(autoincrement())
+  applicationDate DateTime          @default(now()) @db.Timestamp(0)
+  // Living Situation
+  homeType        HomeType
+  ownershipStatus OwnershipStatus
+  hasOtherPets    String
+  householdInfo   String
+  // Pet Experience
+  petExperience   String
+  interestedCat   String
+  adoptionReason  String
+  timeCommitment  TimeCommitment
+  status          ApplicationStatus @default(UNDER_REVIEW)
+
+  user           User?         @relation(fields: [userId], references: [id])
+  userId         Int?
+  cat            Cat?          @relation(fields: [catId], references: [id])
+  catId          Int?
+  shelterAdmin   ShelterAdmin? @relation(fields: [shelterAdminId], references: [id])
+  shelterAdminId Int?
+}
+
+enum ApplicationStatus {
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum HomeType {
+  HOUSE
+  APARTMENT
+  CONDO
+}
+
+enum OwnershipStatus {
+  OWN
+  RENT
+}
+
+enum TimeCommitment {
+  ONETOTWO
+  THREETOFOUR
+  FIVEPLUS
+}
+
+model AdoptByUser {
+  id            Int      @id @default(autoincrement())
+  adoptionDate  DateTime @default(now())
+  adoptionTerms String
+  adminNotes    String
+
+  user   User? @relation(fields: [userId], references: [id])
+  userId Int?
+  cat    Cat?  @relation(fields: [catId], references: [id])
+  catId  Int?  @unique
+}
+
+model ShelterAdmin {
+  id                Int    @id @default(autoincrement())
+  applicationReview String
+  adoptionRecord    String
+
+  applicationRecords ApplicationRecord[]
+}

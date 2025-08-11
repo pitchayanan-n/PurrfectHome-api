@@ -1,0 +1,139 @@
+import prisma from "../config/prisma.config.js";
+
+export const getAllCats = async (req, res, next) => {
+  try {
+    const { search, gender, breedId, status } = req.query;
+
+    const cat = await prisma.cat.findMany({
+      where: {
+        name: {
+          contains: search || undefined,
+        },
+        gender: gender || undefined,
+        breedId: Number(breedId) || undefined,
+        status: status || undefined
+      },
+      include: {
+        breed: true,
+      },
+    });
+
+    res.json({
+      message: "This is All Cats",
+      result: cat,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const AddNewCat = async (req, res, next) => {
+  try {
+    const shelterId = req.user.id;
+    const { name, age, gender, temperament, description, photoURL, breedId } =
+      req.body;
+
+    const newCat = {
+      name,
+      age,
+      gender,
+      temperament,
+      description,
+      photoURL,
+      user: { connect: { id: shelterId } },
+      breed: { connect: { id: Number(breedId) } },
+    };
+
+    // ตรวจสอบว่า shelterId มีจริง และ role เป็น SHELTER
+    const user = await prisma.user.findUnique({
+      where: { id: Number(shelterId) },
+    });
+
+    if (!user || user.role !== "SHELTER") {
+      return res
+        .status(403)
+        .json({ message: "Only SHELTER users can add cats" });
+    }
+
+    const rs = await prisma.cat.create({ data: newCat });
+
+    res.status(201).json({
+      message: "Add New Cat Successful",
+      result: rs,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateCatDetails = async (req, res, next) => {
+  try {
+    const shelterId = req.user.id;
+    const { id } = req.params;
+    const { name, age, gender, temperament, description, photoURL, breedId } =
+      req.body;
+
+    const cat = await prisma.cat.update({
+      where: {
+        id: Number(id),
+        // ป้องกันไม่ให้ shelter หนึ่ง แก้ไขข้อมูลของอีก shelter หนึ่ง
+        userId: shelterId,
+      },
+      data: {
+        name,
+        age,
+        gender,
+        temperament,
+        description,
+        photoURL,
+        breed: {
+          connect: { id: Number(breedId) },
+        },
+      },
+    });
+
+    res.json({ message: `Updated Detail ${cat.name}`, updatedCat: cat });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteCat = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cat = await prisma.cat.delete({
+      where: {
+        id: Number(id),
+      },
+    });
+
+    res.json({ message: "Delete Cat Success" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCatById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const cat = await prisma.cat.findUnique({
+      where: {
+        id: Number(id),
+      },
+      include: {
+        // ดึงข้อมูล breed มาด้วย เพื่อจะได้แสดงชื่อสายพันธุ์
+        breed: true,
+        medicalRecords: true,
+      },
+    });
+
+    if (!cat) {
+      return res.status(404).json({ message: "Cat not found" });
+    }
+
+    res.json({ cat });
+  } catch (err) {
+    next(err);
+  }
+};
