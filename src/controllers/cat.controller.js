@@ -1,4 +1,7 @@
 import prisma from "../config/prisma.config.js";
+import cloudinary from "../config/cloudinary.config.js";
+import fs from "fs/promises";
+import path from "path";
 
 export const getAllCats = async (req, res, next) => {
   try {
@@ -11,7 +14,7 @@ export const getAllCats = async (req, res, next) => {
         },
         gender: gender || undefined,
         breedId: Number(breedId) || undefined,
-        status: status || undefined
+        status: status || undefined,
       },
       include: {
         breed: true,
@@ -30,19 +33,15 @@ export const getAllCats = async (req, res, next) => {
 export const AddNewCat = async (req, res, next) => {
   try {
     const shelterId = req.user.id;
-    const { name, age, gender, temperament, description, photoURL, breedId } =
-      req.body;
+    const { name, age, gender, temperament, description, breedId } = req.body;
 
-    const newCat = {
-      name,
-      age,
-      gender,
-      temperament,
-      description,
-      photoURL,
-      user: { connect: { id: shelterId } },
-      breed: { connect: { id: Number(breedId) } },
-    };
+    let photoUrlFromCloud = null;
+
+    if (req.file) {
+      const uploadResult = await cloudinary.uploader.upload(req.file.path);
+      photoUrlFromCloud = uploadResult.secure_url;
+      await fs.unlink(req.file.path);
+    }
 
     // ตรวจสอบว่า shelterId มีจริง และ role เป็น SHELTER
     const user = await prisma.user.findUnique({
@@ -55,7 +54,18 @@ export const AddNewCat = async (req, res, next) => {
         .json({ message: "Only SHELTER users can add cats" });
     }
 
-    const rs = await prisma.cat.create({ data: newCat });
+    const newCatData = {
+      name,
+      age,
+      gender,
+      temperament,
+      description,
+      photoURL: photoUrlFromCloud,
+      user: { connect: { id: shelterId } },
+      breed: { connect: { id: Number(breedId) } },
+    };
+
+    const rs = await prisma.cat.create({ data: newCatData });
 
     res.status(201).json({
       message: "Add New Cat Successful",
@@ -70,8 +80,22 @@ export const updateCatDetails = async (req, res, next) => {
   try {
     const shelterId = req.user.id;
     const { id } = req.params;
-    const { name, age, gender, temperament, description, photoURL, breedId } =
-      req.body;
+    const { name, age, gender, temperament, description, breedId } = req.body;
+
+    const updateData = {
+      name,
+      age,
+      gender,
+      temperament,
+      description,
+      breed: { connect: { id: Number(breedId) } },
+    };
+
+    if (req.file) {
+      const uploadResult = await cloudinary.uploader.upload(req.file.path);
+      updateData.photoURL = uploadResult.secure_url;
+      await fs.unlink(req.file.path);
+    }
 
     const cat = await prisma.cat.update({
       where: {
@@ -79,20 +103,10 @@ export const updateCatDetails = async (req, res, next) => {
         // ป้องกันไม่ให้ shelter หนึ่ง แก้ไขข้อมูลของอีก shelter หนึ่ง
         userId: shelterId,
       },
-      data: {
-        name,
-        age,
-        gender,
-        temperament,
-        description,
-        photoURL,
-        breed: {
-          connect: { id: Number(breedId) },
-        },
-      },
+      data: updateData,
     });
 
-    res.json({ message: `Updated Detail ${cat.name}`, updatedCat: cat });
+    res.json({ message: `Updated Detail ${cat.name}`, result: cat });
   } catch (err) {
     next(err);
   }
